@@ -280,6 +280,7 @@ def main() -> int:
     check_links()
     check_text()
     print("5. 脚本自检")
+    run("时间轴格式与逐镜长度", [sys.executable, "-B", "-m", "unittest", "discover", "-s", "scripts", "-p", "test_timeline.py"], PROMPT_SKILL)
     run("剧本资料完整（verify_corpus）", [sys.executable, "-B", "scripts/verify_corpus.py"], PROMPT_SKILL)
     print()
     if problems:
