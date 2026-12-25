@@ -599,11 +599,9 @@ def write_handoff(data, path, version, video_name):
         b = s["begin"]
         L.append(f"| {s['id']} | {s['start']:.2f}～{s['end']:.2f}s | {'、'.join(s['subjects']) or '-'} | "
                  f"{b.get('size', '-')} | {b['lens']:g}mm | {describe_move(s)} |")
-    names = "，".join(f"{color_word(a['color'])}色{noun(a)}是{a['name']}" for a in actors)
-    facing = "人偶头部浅色的一面是脸、深色的一面是后脑，人物面朝哪边以此为准；" if has_head else ""
-    L += ["", "## 建议写进提示词的参考声明（按需修改）\n",
-          f"> 参考(视频1)的镜头运动、节奏、景别变化、人物走位、人物朝向和人物之间的站位关系；视频中{names}；{facing}"
-          "不参考视频中的人物外形、建筑造型、材质、颜色和光影，这些以提示词和参考图为准。\n",
+    L += ["", "## 参考声明写法", "",
+          "按本条实接编号写 (视频N)，仅提取本条出镜人物的颜色对应和已确认的参考范围。空镜省略人物说明。",
+          "例：(视频N)仅参考机位与运镜。人物造型和受光按真人资产与场景设计。", "",
           "参考视频每段不少于 4 秒、多条加起来不能超过 30 秒；超过 30 秒的预演已经拆成多段，分段生成后再剪辑。"]
     with open(path, "w", encoding="utf-8") as f:
         f.write("\n".join(L) + "\n")

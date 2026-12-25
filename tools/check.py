@@ -9,9 +9,7 @@
 from __future__ import annotations
 
 import json
-import os
 import re
-import subprocess
 import sys
 from pathlib import Path
 
@@ -19,8 +17,6 @@ ROOT = Path(__file__).resolve().parents[1]
 PLUGIN_NAME = "shanggu-film-pipeline-fqllg"
 MARKETPLACE_NAME = "shanggu-film"
 PLUGIN = ROOT / "plugins" / PLUGIN_NAME
-CANVAS = PLUGIN / "canvas-mcp"
-PROMPT_SKILL = PLUGIN / "skills" / "horizontal-cinematic-prompt-agent-v2"
 
 # 插件里应该有的 skill，少一个或多一个都报。加新 skill 时同步改这里。
 EXPECTED_SKILLS = {
@@ -30,7 +26,6 @@ EXPECTED_SKILLS = {
     "video-depth-rerender",
     "video-local-edit",
     "video-rephotography",
-    "xuanshang-canvas",
 }
 
 LF_SUFFIXES = {".md", ".txt", ".json", ".jsonl", ".py", ".toml", ".yaml", ".yml", ".lock"}
@@ -93,30 +88,14 @@ def check_manifests() -> None:
     else:
         ok(f"3 处版本号一致：{claude_pj['version']}")
 
-    # Claude Code 只认插件根目录的 .mcp.json（写在 plugin.json 里的 mcpServers 不会被识别，2026-10-21 实测）
-    if "mcpServers" in claude_pj:
-        fail("Claude plugin.json 里不要写 mcpServers，画布配置放在插件根目录的 .mcp.json")
-    mcp_file = PLUGIN / ".mcp.json"
-    server = (load(mcp_file).get("mcpServers") or {}).get("xuanshang-canvas") or {} if mcp_file.is_file() else {}
-    script = next((a for a in server.get("args", []) if a.endswith("start-mcp.ps1")), "")
-    if not script.startswith("${CLAUDE_PLUGIN_ROOT}/"):
-        fail("插件根目录的 .mcp.json 里没有找到画布工具的启动配置")
-    elif not (PLUGIN / script.removeprefix("${CLAUDE_PLUGIN_ROOT}/")).is_file():
-        fail(f"画布工具的启动脚本不存在：{script}")
+    # 此分支插件不带画布工具（画布用它自带的 MCP），不应再出现 MCP 配置
+    leftovers = [p for p in (PLUGIN / ".mcp.json", PLUGIN / "canvas-mcp", PLUGIN / "skills/xuanshang-canvas") if p.exists()]
+    if leftovers or "mcpServers" in claude_pj or "mcpServers" in codex_pj:
+        fail("插件里还有画布工具的残留（.mcp.json、canvas-mcp 或 plugin.json 里的 mcpServers）")
     else:
-        ok("画布工具的启动配置指向的脚本存在")
+        ok("插件里没有画布工具的残留配置")
     if codex_pj.get("skills") != "./skills/":
         fail("Codex plugin.json 的 skills 应该是 ./skills/")
-
-    # 画布工具的版本号单独管，但 pyproject.toml 和 __init__.py 两处必须相同
-    py_ver = re.search(r'^version\s*=\s*"([^"]+)"', (CANVAS / "pyproject.toml").read_text(encoding="utf-8"), re.M)
-    init_ver = re.search(r'^__version__\s*=\s*"([^"]+)"',
-                         (CANVAS / "src" / "xuanshang_canvas" / "__init__.py").read_text(encoding="utf-8"), re.M)
-    if not py_ver or not init_ver or py_ver.group(1) != init_ver.group(1):
-        fail(f"画布工具两处版本号不一致：pyproject.toml = {py_ver and py_ver.group(1)}，"
-             f"__init__.py = {init_ver and init_ver.group(1)}")
-    else:
-        ok(f"画布工具两处版本号一致：{py_ver.group(1)}")
 
 
 def check_skills() -> None:
@@ -172,7 +151,7 @@ PATH_PREFIXES = ("references/", "modules/", "templates/", "scripts/", "agents/",
 SKILL_ROOT_MARK = "<技能目录>/"
 SHARED_FILES = {"Seedance平台.md", "素材引用写法.md", "信息来源标注.md"}
 # 素材引用统一写 (图片N)（2026-10-21 用户决定）；@图片1 这类旧写法和「至」的范围写法不能再出现。
-# 画布 skill、shared/素材引用写法.md 和 shared/Seedance平台.md 在讲转换规则和其他入口的写法，不查。
+# shared/素材引用写法.md 和 shared/Seedance平台.md 在讲转换规则和其他入口的写法，不查。
 OLD_REF = re.compile(
     r"[@＠]\s*(图片|视频|音频)\s*(\d|[A-Za-z](?![A-Za-z]))"          # @图片1、@图片N、＠ 图片1
     r"|[(（]\s*(图片|视频|音频)[^)）]*[)）]\s*(至|到)\s*[(（@＠]?\s*(图片|视频|音频)"  # (图片1)至(图片3)
@@ -242,7 +221,7 @@ def check_links() -> None:
     old_refs = []
     for md in list(PLUGIN.rglob("*.md")) + list(PLUGIN.rglob("*.py")):
         rel = md.relative_to(PLUGIN).as_posix()
-        if rel.startswith(("skills/xuanshang-canvas/", "canvas-mcp/")) or rel in ("shared/素材引用写法.md", "shared/Seedance平台.md"):
+        if rel in ("shared/素材引用写法.md", "shared/Seedance平台.md"):
             continue
         for n, line in enumerate(md.read_text(encoding="utf-8").splitlines(), 1):
             if OLD_REF.search(line):
@@ -275,21 +254,25 @@ def check_text() -> None:
         ok("文本文件都是 LF 换行、没有控制字符；含中文的 PowerShell 脚本都带 BOM")
 
 
-def run(label: str, cmd: list[str], cwd: Path) -> None:
-    env = {**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONDONTWRITEBYTECODE": "1"}
-    result = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, encoding="utf-8", errors="replace", env=env)
-    if result.returncode == 0:
-        ok(label)
-    else:
-        lines = (result.stdout + result.stderr).strip().splitlines()
-        # 优先显示带"错误/失败/error"的行
-        key = [l.strip() for l in lines if re.search(r"error|fail|错误|失败|不存在|找不到|mismatch", l, re.I)]
-        fail(f"{label}没通过：" + " / ".join((key or lines)[-8:]))
+PROMPT_SKILL = PLUGIN / "skills/horizontal-cinematic-prompt-agent-v2"
 
 
 def check_prompt_routes() -> None:
     """检查按章节读取的路由，避免合并、改名后指向不存在的标题。"""
     rules = (PROMPT_SKILL / "AGENTS.md").read_text(encoding="utf-8")
+    expected = {
+        "剧本拆镜、轴线、视线、正反打、景别选择": "分镜设计",
+        "对白、人物状态、肢体反应": "情感表演",
+        "打斗、追逐、兵器、飞行": "动作设计",
+        "法术、变身、空间异变、水墨": "特效设计",
+        "多素材分工、多人信息主次": "参考与生成",
+        "机距、透视、焦点、运镜": "摄影表达",
+        "复杂受光、材质反应": "光影与材质",
+        "天气、风向、积累状态": "环境反馈",
+    }
+    for task, heading in expected.items():
+        if not re.search(r"^\| " + re.escape(task) + r" \| `[^`]+`「" + heading + r"」 \|$", rules, re.M):
+            fail(f"缺失或错误的任务调度：{task} → {heading}")
     for rel in ("modules/影视创作指导.md", "references/视频生成规范.md"):
         if not (PROMPT_SKILL / rel).is_file():
             fail(f"缺少合并文档：{rel}")
@@ -315,6 +298,7 @@ def check_prompt_example() -> None:
     for text in (template, prompt):
         if re.findall(r"^【(.+?)】$", text, re.M) != ["素材引用", "生成目标", "光影设计", "时间轴", "保持一致"]:
             fail("模板或示例的五区块标题、顺序有误")
+    check_budget(prompt, ["普通", "简单", "普通"])
     lengths = re.findall(r"^镜头\d+（(\d+)秒）$", prompt, re.M)
     total = re.search(r"时长：(\d+)\s*秒", wiring)
     if not lengths or not total or sum(map(int, lengths)) != int(total[1]):
@@ -325,6 +309,53 @@ def check_prompt_example() -> None:
         fail("示例声音禁项应只出现一次")
 
 
+SHOT_LIMITS = {"简单": 150, "普通": 200, "情绪": 250, "动作": 350, "特效": 500}
+
+
+def check_budget(text: str, kinds: list[str]) -> None:
+    """逐镜类型由调用方给出，避免猜测内容复杂度。"""
+    blocks = re.split(r"(?m)^【(?:素材引用|生成目标|光影设计|时间轴|保持一致)】[ \t]*$", text)
+    headings = re.findall(r"(?m)^【([^】\n]+)】[ \t]*$", text)
+    if len(blocks) != 6 or headings != ["素材引用", "生成目标", "光影设计", "时间轴", "保持一致"]:
+        fail("篇幅检查需要完整五区块")
+        return
+    _, assets, goal, light, timeline, keep = blocks
+    keep = keep.split("```")[0]
+    shots = re.split(r"(?m)^镜头[^\n（）]+（[\d.]+秒）[ \t]*$", timeline)
+    if shots[0].strip() or len(shots) != 1 + len(kinds) or not kinds:
+        fail("镜号、时长或镜头类型数量不匹配")
+        return
+
+    times = re.findall(r"(?m)^镜头[^\n（）]+（([\d.]+)秒）[ \t]*$", timeline)
+    if any(not re.fullmatch(r"[1-9][0-9]*", seconds) for seconds in times):
+        fail("单镜总时长应为正整数秒")
+        return
+    if not 4 <= sum(map(int, times)) <= 30:
+        fail("单条生成总时长应为 4–30 秒")
+    def count(body: str) -> int:
+        body = re.sub(r"(?m)^(?:角色|场景|人物|道具|镜头参考|动作参考|声音参考|景别/运镜|画面内容|声音)：", "", body)
+        return sum(c.isalnum() for c in body)
+
+    assets_n = len(set(re.findall(r"\((?:图片|视频|音频)\d+\)", assets)))
+    asset_limit = 30 * max(1, assets_n)
+    total = 0
+    for label, body, limit in (("素材引用", assets, asset_limit), ("生成目标", goal, 80),
+                               ("光影设计", light, 100), ("保持一致", keep, 80)):
+        total += count(body)
+        if count(body) > limit:
+            fail(f"{label}超过 {limit} 字")
+    for i, (shot, kind) in enumerate(zip(shots[1:], kinds), 1):
+        body = re.sub(r"(台词(?:（[^）\n]*）)?[：:]\s*)\{[^{}]*\}", r"\1", shot)
+        length = count(body)
+        total += length
+        if length > SHOT_LIMITS[kind]:
+            fail(f"第{i}镜超过{kind}预算 {SHOT_LIMITS[kind]} 字")
+    cap = ({"简单": 500, "普通": 650}.get(kinds[0], 900) if len(kinds) == 1
+           else asset_limit + 260 + sum(SHOT_LIMITS[k] for k in kinds))
+    if total > cap:
+        fail(f"整条提示词超过 {cap} 字")
+
+
 def main() -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(errors="replace")
@@ -333,11 +364,13 @@ def main() -> int:
     check_skills()
     check_links()
     check_text()
-    print("5. 脚本自检")
-    run("画布 skill 和 RULES.md 一致", [sys.executable, "-B", "scripts/build_adapters.py", "--check"], CANVAS)
-    run("画布规则测试", [sys.executable, "-B", "-m", "unittest", "discover", "-s", "tests"], CANVAS)
     check_prompt_routes()
     check_prompt_example()
+    if len(sys.argv) > 1:
+        if len(sys.argv) != 3 or not set(sys.argv[2].split(",")) <= SHOT_LIMITS.keys():
+            fail("用法：python -B tools/check.py 提示词.md 简单,普通,情绪,动作,特效（逐镜选择）")
+        else:
+            check_budget(Path(sys.argv[1]).read_text(encoding="utf-8-sig"), sys.argv[2].split(","))
     print()
     if problems:
         print(f"有 {len(problems)} 个问题，见上面的 [问题]。")
