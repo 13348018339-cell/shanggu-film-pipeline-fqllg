@@ -282,9 +282,47 @@ def run(label: str, cmd: list[str], cwd: Path) -> None:
         ok(label)
     else:
         lines = (result.stdout + result.stderr).strip().splitlines()
-        # 优先显示带"错误/失败/error"的行；剧本校验最后几行只是统计数字，看不出原因
+        # 优先显示带"错误/失败/error"的行
         key = [l.strip() for l in lines if re.search(r"error|fail|错误|失败|不存在|找不到|mismatch", l, re.I)]
         fail(f"{label}没通过：" + " / ".join((key or lines)[-8:]))
+
+
+def check_prompt_routes() -> None:
+    """检查按章节读取的路由，避免合并、改名后指向不存在的标题。"""
+    rules = (PROMPT_SKILL / "AGENTS.md").read_text(encoding="utf-8")
+    for rel in ("modules/影视创作指导.md", "references/视频生成规范.md"):
+        if not (PROMPT_SKILL / rel).is_file():
+            fail(f"缺少合并文档：{rel}")
+    for folder in ("modules", "references"):
+        for path in (PROMPT_SKILL / folder).glob("*.md"):
+            if path.name == "场次记忆.md":
+                continue
+            rel = path.relative_to(PROMPT_SKILL).as_posix()
+            headings = re.findall(r"^## (.+)$", path.read_text(encoding="utf-8"), re.M)
+            routes = re.findall(re.escape(f"`{rel}`") + r"「([^」]+)」", rules)
+            if not headings or sorted(routes) != sorted(headings) or len(set(headings)) != len(headings):
+                fail(f"{rel} 二级标题与调度不一致：{headings} / {routes}")
+    for rel in ("画面设计经验.md", "modules/场次记忆.md", "templates/标准输出模板.md", "templates/场次记忆模板.md"):
+        if f"`{rel}`" not in rules or not (PROMPT_SKILL / rel).is_file():
+            fail(f"缺少提示词路由或文件：{rel}")
+
+
+def check_prompt_example() -> None:
+    scene = ROOT / "docs/示例项目/示例剧/S01"
+    prompt = (scene / "03_提示词/第1条_v1.md").read_text(encoding="utf-8")
+    wiring = (scene / "04_接线单/第1条_v1.md").read_text(encoding="utf-8")
+    template = (PROMPT_SKILL / "templates/标准输出模板.md").read_text(encoding="utf-8")
+    for text in (template, prompt):
+        if re.findall(r"^【(.+?)】$", text, re.M) != ["素材引用", "生成目标", "光影设计", "时间轴", "保持一致"]:
+            fail("模板或示例的五区块标题、顺序有误")
+    lengths = re.findall(r"^镜头\d+（(\d+)秒）$", prompt, re.M)
+    total = re.search(r"时长：(\d+)\s*秒", wiring)
+    if not lengths or not total or sum(map(int, lengths)) != int(total[1]):
+        fail("示例逐镜时长合计与接线单不符")
+    if re.search(r"\d+\s*[-—–~至]\s*\d+\s*(?:秒|s)", prompt):
+        fail("示例不应拆分镜内秒数")
+    if prompt.count("无背景音乐") != 1:
+        fail("示例声音禁项应只出现一次")
 
 
 def main() -> int:
@@ -298,7 +336,8 @@ def main() -> int:
     print("5. 脚本自检")
     run("画布 skill 和 RULES.md 一致", [sys.executable, "-B", "scripts/build_adapters.py", "--check"], CANVAS)
     run("画布规则测试", [sys.executable, "-B", "-m", "unittest", "discover", "-s", "tests"], CANVAS)
-    run("剧本资料完整（verify_corpus）", [sys.executable, "-B", "scripts/verify_corpus.py"], PROMPT_SKILL)
+    check_prompt_routes()
+    check_prompt_example()
     print()
     if problems:
         print(f"有 {len(problems)} 个问题，见上面的 [问题]。")
