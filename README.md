@@ -9,15 +9,15 @@
 | `film-pipeline` | 总调度：判断下一步交给哪个 skill，记进度表和交接文件（素材表、接线单） | 按场推进时：说「开这一场」「这场做到哪了」「下一步做什么」 |
 | `horizontal-cinematic-prompt-agent-v2` | 按分镜生成或从剧本自动拆镜，输出五区块提示词，支持场次记忆 | 主线 |
 | `blender-greybox-previs` | 按平面图在本机 Blender 搭真实尺寸的灰模，摆人偶、编走位和运镜，导出给 Seedance 当参考的预演视频 | 可选：走位复杂、要锁定站位和运镜时 |
-| `video-local-edit` | 在已有视频上局部修改，其余部分锁定不变 | 只在你点名时：说「视频编辑」「局部修改」「二次编辑」。光给视频、说哪里不对，走返修提示词重新生成 |
+| `video-local-edit` | 在已有视频上局部修改，其余部分锁定不变 | 只在你点名时：说「视频编辑」「局部修改」「二次编辑」 |
 | `video-rephotography` | 保留已有视频的表演、对白和节奏，换机位重拍 | 只在你点名「换机位重拍」「补拍角度」时 |
-| `video-depth-rerender` | 把已有视频转成深度视频（只留远近层次的黑白灰视频），当参考视频重新生成，换人物、换场景 | 只在你点名「深度视频」「转深度」「深度重渲染」时。只说换人物、换场景，走返修提示词重新生成 |
+| `video-depth-rerender` | 把已有视频转成深度视频（只留远近层次的黑白灰视频），当参考视频重新生成，换人物、换场景 | 只在你点名「深度视频」「转深度」「深度重渲染」时 |
 
 ```
 剧本或分镜 ─┬─ 不做灰模（默认）──────────┐
       └─ 做灰模 → 灰模预演 ────────┴→ 写生成提示词 → 按需交给外部画布
                                                     ├→ 满意 → 转成片
-                                                    ├→ 不满意（默认，给视频让 AI 看也算）→ 返修提示词 → 重新生成
+                                                    ├→ 看片或比较 → 只分析，按明确要求另行改稿或生成
                                                     ├→ 点名「视频编辑」「换机位重拍」→ 局部修改 / 换机位重拍 → 上画布
                                                     └→ 点名「深度视频」「转深度」→ 转深度视频 → 写生成提示词（换人物、换场景）→ 上画布
 ```
@@ -43,7 +43,7 @@ if ($LASTEXITCODE -ne 0) { throw '无法取得预览分支' }
 if ((git -C $src remote get-url origin) -ne $url -or (git -C $src branch --show-current) -ne $branch) { throw '来源或分支错误' }
 $plugin = Join-Path $src 'plugins/shanggu-film-pipeline-fqllg'
 $manifest = Get-Content "$plugin/.codex-plugin/plugin.json" -Raw -Encoding UTF8 | ConvertFrom-Json
-if ($manifest.version -ne '1.3.1-preview.7') { throw '版本已变化，请重新核对' }
+if ($manifest.version -ne '1.3.1-preview.8') { throw '版本已变化，请重新核对' }
 python -B "$src/tools/check.py"
 if ($LASTEXITCODE -ne 0) { throw '预览检查未通过' }
 ```

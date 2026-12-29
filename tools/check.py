@@ -312,6 +312,23 @@ def check_prompt_example() -> None:
 SHOT_LIMITS = {"简单": 150, "普通": 200, "情绪": 250, "动作": 350, "特效": 500}
 
 
+def check_shot(number: str, body: str) -> None:
+    fields = re.split(r"(?m)^[ \t]*(景别/运镜|画面内容|声音)[：:]", body)
+    if fields[0].strip() or fields[1::2] != ["景别/运镜", "画面内容", "声音"]:
+        fail(f"镜头{number}应依次写景别/运镜、画面内容、声音各一次")
+        return
+    dialogue = re.compile(r"\s*([^{}]+?)台词（([^（）{}]+)）[：:]\s*\{([^{}]+)\}\s*")
+    for label, value in zip(fields[1::2], fields[2::2]):
+        if not value.strip():
+            fail(f"镜头{number}缺少{label}内容")
+        for line in value.splitlines():
+            if not re.search(r"[{}]|台词(?:（[^）]*）)?[：:]", line):
+                continue
+            match = dialogue.fullmatch(line)
+            if label != "声音" or not match or not all(part.strip() for part in match.groups()):
+                fail(f"镜头{number}台词应在声音栏单列，格式为角色台词（语气）：{{台词原文}}")
+
+
 def check_budget(text: str, kinds: list[str]) -> None:
     """逐镜类型由调用方给出，避免猜测内容复杂度。"""
     blocks = re.split(r"(?m)^【(?:素材引用|生成目标|光影设计|时间轴|保持一致)】[ \t]*$", text)
@@ -321,12 +338,19 @@ def check_budget(text: str, kinds: list[str]) -> None:
         return
     _, assets, goal, light, timeline, keep = blocks
     keep = keep.split("```")[0]
-    shots = re.split(r"(?m)^镜头[^\n（）]+（[\d.]+秒）[ \t]*$", timeline)
-    if shots[0].strip() or len(shots) != 1 + len(kinds) or not kinds:
+    parts = re.split(r"(?m)^镜头([^\n（）]+)（([\d.]+)秒）[ \t]*$", timeline)
+    if parts[0].strip() or len(parts) != 1 + 3 * len(kinds) or not kinds:
         fail("镜号、时长或镜头类型数量不匹配")
         return
-
-    times = re.findall(r"(?m)^镜头[^\n（）]+（([\d.]+)秒）[ \t]*$", timeline)
+    numbers, times, shots = parts[1::3], parts[2::3], parts[3::3]
+    seen = set()
+    for number, shot in zip(numbers, shots):
+        number = number.strip()
+        key = (number.lstrip("0") or "0") if number.isdecimal() else number
+        if not number or key in seen:
+            fail(f"镜号为空或重复：{number}")
+        seen.add(key)
+        check_shot(number, shot)
     if any(not re.fullmatch(r"[1-9][0-9]*", seconds) for seconds in times):
         fail("单镜总时长应为正整数秒")
         return
@@ -344,7 +368,7 @@ def check_budget(text: str, kinds: list[str]) -> None:
         total += count(body)
         if count(body) > limit:
             fail(f"{label}超过 {limit} 字")
-    for i, (shot, kind) in enumerate(zip(shots[1:], kinds), 1):
+    for i, (shot, kind) in enumerate(zip(shots, kinds), 1):
         body = re.sub(r"(台词(?:（[^）\n]*）)?[：:]\s*)\{[^{}]*\}", r"\1", shot)
         length = count(body)
         total += length
