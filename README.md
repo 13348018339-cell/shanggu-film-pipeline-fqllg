@@ -24,6 +24,8 @@
 
 有分镜就沿用，只有剧本时自动拆镜写提示词。单独制作分镜表可用分镜工具。说「开这一场」时，总调度会在当前文件夹建这场的项目文件夹和进度表，之后每一步做完都停下等你确认；提交生成、转成片只在你明确说时才做。示例见 [docs/示例项目/](docs/示例项目/README.md)。
 
+[雨夜守桥 · 仙侠单镜示例](docs/示例项目/仙侠单镜示例.md)
+
 ## 安装独立预览版
 
 来源为用户仓库 13348018339-cell/shanggu-film-pipeline-fqllg 的 review/concise-film-prompts 分支。仅含六个技能。写提示词无需画布。需要画布操作时连接画布自带的接口，本仓库不再安装画布服务。
@@ -41,7 +43,7 @@ if ($LASTEXITCODE -ne 0) { throw '无法取得预览分支' }
 if ((git -C $src remote get-url origin) -ne $url -or (git -C $src branch --show-current) -ne $branch) { throw '来源或分支错误' }
 $plugin = Join-Path $src 'plugins/shanggu-film-pipeline-fqllg'
 $manifest = Get-Content "$plugin/.codex-plugin/plugin.json" -Raw -Encoding UTF8 | ConvertFrom-Json
-if ($manifest.version -ne '1.3.1-preview.5') { throw '版本已变化，请重新核对' }
+if ($manifest.version -ne '1.3.1-preview.6') { throw '版本已变化，请重新核对' }
 python -B "$src/tools/check.py"
 if ($LASTEXITCODE -ne 0) { throw '预览检查未通过' }
 ```
