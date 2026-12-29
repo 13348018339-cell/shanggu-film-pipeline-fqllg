@@ -28,14 +28,14 @@
 
 ## 安装独立预览版
 
-来源为用户仓库 13348018339-cell/shanggu-film-pipeline-fqllg 的 review/concise-film-prompts 分支。仅含六个技能。写提示词无需画布。需要画布操作时连接画布自带的接口，本仓库不再安装画布服务。
+来源为用户仓库 13348018339-cell/shanggu-film-pipeline-fqllg 的 upgrade/v1.3.0 分支。仅含六个技能。写提示词无需画布。需要画布操作时连接画布自带的接口，本仓库不再安装画布服务。
 
 在新的 PowerShell 窗口中进入测试目录，运行以下准备步骤。预览版与原版市场同名，请保持独立配置目录。不要在日常配置中直接更新同名市场。
 
 ```powershell
 $ErrorActionPreference = 'Stop'
 $url = 'https://github.com/13348018339-cell/shanggu-film-pipeline-fqllg.git'
-$branch = 'review/concise-film-prompts'
+$branch = 'upgrade/v1.3.0'
 $base = Join-Path $PWD ('film-preview-' + [guid]::NewGuid().ToString('N'))
 $src = Join-Path $base 'repo'
 git clone --single-branch --branch $branch $url $src
