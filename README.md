@@ -43,7 +43,7 @@ if ($LASTEXITCODE -ne 0) { throw '无法取得预览分支' }
 if ((git -C $src remote get-url origin) -ne $url -or (git -C $src branch --show-current) -ne $branch) { throw '来源或分支错误' }
 $plugin = Join-Path $src 'plugins/shanggu-film-pipeline-fqllg'
 $manifest = Get-Content "$plugin/.codex-plugin/plugin.json" -Raw -Encoding UTF8 | ConvertFrom-Json
-if ($manifest.version -ne '1.3.1-preview.6') { throw '版本已变化，请重新核对' }
+if ($manifest.version -ne '1.3.1-preview.7') { throw '版本已变化，请重新核对' }
 python -B "$src/tools/check.py"
 if ($LASTEXITCODE -ne 0) { throw '预览检查未通过' }
 ```
